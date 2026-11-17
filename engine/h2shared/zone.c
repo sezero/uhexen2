@@ -178,13 +178,15 @@ void Z_Free (void *ptr)
 }
 
 
-static void *Z_TagMalloc (zonelist_t *z, int size, int tag)
+static void *Z_TagMalloc (zonelist_t *z, int size, int tag, const void *copy, int copysize)
 {
 	int		extra;
 	memblock_t	*start, *rover, *newblock, *base;
 
 	if (!tag)
 		Sys_Error ("%s: tried to use a 0 tag", __thisfunc__);
+	if (copy && copysize && copysize > size)
+		Sys_Error ("%s: buffer copy overrun (%d > %d)", __thisfunc__, copysize, size);
 
 /* scan through the block list looking for the first free block
  * of sufficient size
@@ -205,6 +207,13 @@ static void *Z_TagMalloc (zonelist_t *z, int size, int tag)
 		else
 			rover = rover->next;
 	} while (base->tag || base->size < size);
+
+/* copy existing data if passed in, before potentially overwriting some of it
+ * with the trash testing marker and the free fragment metadata
+ * (if the new block is right after the reallocated one)
+ */
+	if (copy && copy != (byte *)base + sizeof(memblock_t))
+		memmove ((byte *)base + sizeof(memblock_t), copy, copysize);
 
 /* found a block big enough */
 	extra = base->size - size;
@@ -280,7 +289,7 @@ void *Z_Malloc (int size, int zone_id)
 #if Z_CHECKHEAP
 	Z_CheckHeap (z->zone);	/* DEBUG */
 #endif
-	buf = Z_TagMalloc (z, size, 1);
+	buf = Z_TagMalloc (z, size, 1, NULL, 0);
 	if (!buf)
 		Sys_Error ("%s: failed on allocation of %i bytes", __thisfunc__, size);
 	memset (buf, 0, size);
@@ -291,7 +300,6 @@ void *Z_Malloc (int size, int zone_id)
 void *Z_Realloc (void *ptr, int size, int zone_id)
 {
 	int		old_size;
-	void		*old_ptr;
 	zonelist_t	*z;
 	memblock_t	*block;
 
@@ -314,7 +322,6 @@ void *Z_Realloc (void *ptr, int size, int zone_id)
 
 	old_size = block->size;
 	old_size -= (4 + (int)sizeof(memblock_t));	/* see Z_TagMalloc() */
-	old_ptr = ptr;
 
 	Z_Free (ptr);
 	z = zonelist;
@@ -327,12 +334,10 @@ void *Z_Realloc (void *ptr, int size, int zone_id)
 	if (z == NULL)
 		Sys_Error ("%s: Bad zone id %i", __thisfunc__, zone_id);
 
-	ptr = Z_TagMalloc (z, size, 1);
+	ptr = Z_TagMalloc (z, size, 1, ptr, q_min(old_size, size));
 	if (!ptr)
 		Sys_Error ("%s: failed on allocation of %i bytes", __thisfunc__, size);
 
-	if (ptr != old_ptr)
-		memmove (ptr, old_ptr, q_min(old_size, size));
 	if (old_size < size)
 		memset ((byte *)ptr + old_size, 0, size - old_size);
 
