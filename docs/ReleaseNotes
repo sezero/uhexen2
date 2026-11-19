@@ -1,12 +1,15 @@
 Hammer of Thyrion (uHexen2) release notes:
 
 ========================================================================
-Changes in v1.5.10: (Aug. 10, 2026.)
+Changes in v1.5.10: (Nov. 20, 2026.)
 ========================================================================
 
 This is a minor bug fix and maintenance release:
 
 - Added BSP2 format support, thanks to an initial patch by Spike.
+
+- Fixed a potential memory corruption in Z_Realloc (thanks to Andrei
+  Drexler).
 
 - Fixed possible crash in effects code (thanks to Jonathan Bergeron).
 
